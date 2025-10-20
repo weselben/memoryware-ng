@@ -1,0 +1,366 @@
+# ==============================================================================
+# Shopware 6 Docker Compose Stack
+# FrankenPHP + MariaDB + Valkey + RabbitMQ
+# ==============================================================================
+# Usage:
+#   Start all services: docker compose up -d
+#   Stop all services: docker compose down
+#   View logs: docker compose logs -f
+#   Rebuild: docker compose build --no-cache
+# ==============================================================================
+
+services:
+  # ============================================================================
+  # Shopware Application
+  # ============================================================================
+  shopware-dev:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+      args:
+        SHOPWARE_VERSION: ${SHOPWARE_VERSION:-v6.6.10.6}
+    # restart: unless-stopped # Temporarily disabled for debugging
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    ports:
+      - "${SHOPWARE_HTTP_PORT:-80}:80"
+      - "${SHOPWARE_HTTPS_PORT:-443}:443"
+    environment: &shopware-env
+      # Application
+      APP_ENV: ${APP_ENV:-prod}
+      APP_SECRET: ${APP_SECRET:-ChangeThisSecretKey}
+      APP_URL: ${APP_URL:-http://localhost}
+
+      # Database
+      DATABASE_URL: mysql://${DB_USER:-shopware}:${DB_PASSWORD:-shopware}@mariadb:3306/${DB_NAME:-shopware}
+
+      # Valkey (Redis)
+      REDIS_HOST: ${REDIS_HOST:-valkey}
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      REDIS_URL: redis://${REDIS_HOST:-valkey}:${REDIS_PORT:-6379}
+      
+      # Lock DSN (Redis-based, required for FrankenPHP worker mode)
+      LOCK_DSN: redis://${REDIS_HOST:-valkey}:${REDIS_PORT:-6379}/3
+
+      # RabbitMQ
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-guest}
+      AMQP_HOST: ${AMQP_HOST:-rabbitmq}
+      AMQP_PORT: ${AMQP_PORT:-5672}
+
+      # FrankenPHP Worker Mode
+      FRANKENPHP_CONFIG: "worker /var/www/html/public/index.php"
+      SERVER_NAME: ":80"
+
+      # PHP Settings
+      PHP_MEMORY_LIMIT: ${PHP_MEMORY_LIMIT:-512M}
+      PHP_MAX_EXECUTION_TIME: ${PHP_MAX_EXECUTION_TIME:-300}
+
+      # OpenTelemetry (optional)
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-shopware}
+
+      # Instance ID
+      INSTANCE_ID: ${INSTANCE_ID:-}
+
+      # Blue-Green Deployment
+      BLUE_GREEN_DEPLOYMENT: ${BLUE_GREEN_DEPLOYMENT:-0}
+      
+      # Shopware Features
+      PRODUCT_STREAM_INDEXING: ${PRODUCT_STREAM_INDEXING:-true}
+      
+      # HTTP Cache / Reverse Proxy Configuration  
+      # Use internal HTTP cache (no external Varnish)
+      SHOPWARE_HTTP_CACHE_ENABLED: ${SHOPWARE_HTTP_CACHE_ENABLED:-1}
+      SHOPWARE_HTTP_DEFAULT_TTL: ${SHOPWARE_HTTP_DEFAULT_TTL:-7200}
+      STOREFRONT_PROXY_URL: ${STOREFRONT_PROXY_URL:-http://localhost}
+      APP_URL_CHECK_DISABLED: ${APP_URL_CHECK_DISABLED:-1}
+
+      # Container Mode Configuration
+      CONTAINER_MODE: ${CONTAINER_MODE:-app}
+      ENABLE_BACKGROUND_WORKER: ${ENABLE_BACKGROUND_WORKER:-false}
+      ENABLE_BACKGROUND_TASKER: ${ENABLE_BACKGROUND_TASKER:-false}
+
+      # Worker/Tasker Configuration
+      WORKER_MEMORY_LIMIT: ${WORKER_MEMORY_LIMIT:-512M}
+      WORKER_TIME_LIMIT: ${WORKER_TIME_LIMIT:-300}
+      WORKER_CUSTOM_PARAMS: ${WORKER_CUSTOM_PARAMS:-}
+      TASKER_MEMORY_LIMIT: ${TASKER_MEMORY_LIMIT:-512M}
+      TASKER_TIME_LIMIT: ${TASKER_TIME_LIMIT:-300}
+      TASKER_CUSTOM_PARAMS: ${TASKER_CUSTOM_PARAMS:-}
+
+      # Conditional Boot Operations
+      COMPILE_THEME_ON_BOOT: ${COMPILE_THEME_ON_BOOT:-true}
+      DAL_REFRESH_ON_BOOT: ${DAL_REFRESH_ON_BOOT:-false}
+      WARMUP_CACHE_ON_BOOT: ${WARMUP_CACHE_ON_BOOT:-true}
+      RUN_SYSTEM_CHECK: ${RUN_SYSTEM_CHECK:-true}
+
+      # Shopware Installation Configuration (used by deployment-helper)
+      INSTALL_LOCALE: ${INSTALL_LOCALE:-en-GB}
+      INSTALL_CURRENCY: ${INSTALL_CURRENCY:-EUR}
+      INSTALL_ADMIN_USERNAME: ${INSTALL_ADMIN_USERNAME:-admin}
+      INSTALL_ADMIN_PASSWORD: ${INSTALL_ADMIN_PASSWORD:-shopware}
+      SALES_CHANNEL_URL: ${SALES_CHANNEL_URL:-http://localhost}
+
+      # Shopware Store (for commercial plugins via deployment-helper)
+      SHOPWARE_STORE_ACCOUNT_EMAIL: ${SHOPWARE_STORE_ACCOUNT_EMAIL:-}
+      SHOPWARE_STORE_ACCOUNT_PASSWORD: ${SHOPWARE_STORE_ACCOUNT_PASSWORD:-}
+      SHOPWARE_STORE_LICENSE_DOMAIN: ${SHOPWARE_STORE_LICENSE_DOMAIN:-}
+
+      # Cluster Mode
+      CLUSTER_MODE_ACTIVE: ${CLUSTER_MODE_ACTIVE:-0}
+      
+      # Theme compilation mode
+      THEME_COMPILE_MODE: ${THEME_COMPILE_MODE:-dynamic}
+      
+      # S3 Storage Configuration (optional - uncomment when using S3/cluster mode)
+      # S3_ENDPOINT: ${S3_ENDPOINT}
+      # S3_REGION: ${S3_REGION:-us-east-1}
+      # S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      # S3_SECRET_KEY: ${S3_SECRET_KEY}
+      # S3_BUCKET_PUBLIC: ${S3_BUCKET_PUBLIC}
+      # S3_BUCKET_PRIVATE: ${S3_BUCKET_PRIVATE}
+      # S3_USE_PATH_STYLE: ${S3_USE_PATH_STYLE:-false}
+    volumes:
+      # Use Docker volumes for proper image-based deployment
+      - shopware_code:/var/www/html
+      # Persistent data
+      - shopware_media:/var/www/html/public/media
+      - shopware_files:/var/www/html/files
+      - shopware_theme:/var/www/html/public/theme
+      - shopware_sitemap:/var/www/html/public/sitemap
+      - shopware_thumbnail:/var/www/html/public/thumbnail
+    networks:
+      - shopware_network
+    extra_hosts:
+      - "varnish:127.0.0.1"
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 2G
+        reservations:
+          cpus: '1'
+          memory: 1G
+
+  # ============================================================================
+  # Shopware Worker - Message Queue Consumer
+  # ============================================================================
+  shopware-worker-dev:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+      args:
+        SHOPWARE_VERSION: ${SHOPWARE_VERSION:-v6.6.10.6}
+    # restart: unless-stopped # Temporarily disabled for debugging
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      <<: *shopware-env
+      CONTAINER_MODE: worker
+      SKIP_DEPLOYMENT: "true"
+    volumes:
+      - shopware_code:/var/www/html
+      - shopware_media:/var/www/html/public/media
+      - shopware_files:/var/www/html/files
+    networks:
+      - shopware_network
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+
+  # ============================================================================
+  # Shopware Tasker - Scheduled Task Runner (Development)
+  # ============================================================================
+  shopware-tasker-dev:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+      args:
+        SHOPWARE_VERSION: ${SHOPWARE_VERSION:-v6.6.10.6}
+    # restart: unless-stopped # Temporarily disabled for debugging
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      <<: *shopware-env
+      CONTAINER_MODE: tasker
+      SKIP_DEPLOYMENT: "true"
+    volumes:
+      - shopware_code:/var/www/html
+      - shopware_media:/var/www/html/public/media
+      - shopware_files:/var/www/html/files
+    networks:
+      - shopware_network
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+
+  # ============================================================================
+  # MariaDB 10.11 - Database
+  # ============================================================================
+  mariadb:
+    image: mariadb:10.11
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: ${DB_NAME:-shopware}
+      MYSQL_USER: ${DB_USER:-shopware}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-shopware}
+      MARIADB_AUTO_UPGRADE: 1
+      MARIADB_DISABLE_UPGRADE_BACKUP: 1
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --max-allowed-packet=128M
+      - --innodb-buffer-pool-size=1G
+      - --innodb-log-file-size=256M
+      - --innodb-flush-log-at-trx-commit=2
+      - --innodb-flush-method=O_DIRECT
+    volumes:
+      - mariadb_data:/var/lib/mysql
+    ports:
+      - "${DB_PORT:-3306}:3306"
+    networks:
+      - shopware_network
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 2G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+
+  # ============================================================================
+  # Valkey - Redis Drop-in Replacement
+  # ============================================================================
+  valkey:
+    image: valkey/valkey:7.2-alpine
+    restart: unless-stopped
+    command: >
+      valkey-server
+      --maxmemory 512mb
+      --maxmemory-policy allkeys-lru
+      --appendonly yes
+      --save 60 1000
+    volumes:
+      - valkey_data:/data
+    ports:
+      - "${VALKEY_PORT:-6379}:6379"
+    networks:
+      shopware_network:
+        aliases:
+          - redis
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 768M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+
+  # ============================================================================
+  # RabbitMQ - Message Queue
+  # ============================================================================
+  rabbitmq:
+    image: rabbitmq:3.12-management-alpine
+    restart: unless-stopped
+    hostname: shopware-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-guest}
+      RABBITMQ_DEFAULT_VHOST: /
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    ports:
+      - "${RABBITMQ_PORT:-5672}:5672"
+      - "${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+    networks:
+      - shopware_network
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1G
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+
+# ==============================================================================
+# Networks
+# ==============================================================================
+networks:
+  shopware_network:
+    driver: bridge
+
+# ==============================================================================
+# Volumes - Persistent Data Storage
+# ==============================================================================
+volumes:
+  mariadb_data:
+    driver: local
+  valkey_data:
+    driver: local
+  rabbitmq_data:
+    driver: local
+  shopware_code:
+    driver: local
+  shopware_media:
+    driver: local
+  shopware_files:
+    driver: local
+  shopware_theme:
+    driver: local
+  shopware_sitemap:
+    driver: local
+  shopware_thumbnail:
+    driver: local

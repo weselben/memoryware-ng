@@ -1,0 +1,41 @@
+shopware:
+    redis:
+        connections:
+            default:
+                dsn: '%env(string:REDIS_URL)%/2?persistent=1&timeout=3&read_timeout=3&retry_interval=3'
+            persistent:
+                dsn: '%env(string:REDIS_URL)%/2?persistent=1&timeout=3&read_timeout=3&retry_interval=3'
+        
+        # Recommended Redis store configuration
+        # For multi-app setups, use unique prefixes
+    number_range:
+        increment_storage: 'redis'
+        config:
+            connection: 'persistent'
+    cart:
+        storage:
+            type: 'redis'
+            config:
+                connection: 'persistent'
+        compress: true
+        compression_method: zstd
+    cache:
+        cache_compression: true
+        cache_compression_method: zstd
+        tagging:
+            each_config: false
+            each_snippet: false
+            each_theme_config: false
+    http_cache:
+        reverse_proxy:
+            enabled: false
+            use_varnish_xkey: false
+            fastly:
+                enabled: false
+    product_stream:
+        indexing: '%env(bool:PRODUCT_STREAM_INDEXING)%'
+    deployment:
+        cluster_setup: '%env(bool:CLUSTER_MODE_ACTIVE)%'
+    auto_update:
+        enabled: false
+# Production Shopware config: Redis cart/number_range, Zstd compression, HTTP cache, product stream indexing, cluster support, auto-update disabled

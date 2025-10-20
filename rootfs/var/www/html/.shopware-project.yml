@@ -1,0 +1,124 @@
+# ==============================================================================
+# Shopware Deployment Helper Configuration (Production Ready)
+# ==============================================================================
+# This file is automatically used by deployment-helper on every container boot
+# It ensures your production environment is always up-to-date
+
+deployment:
+  # ===========================================================================
+  # Pre/Post Deployment Hooks
+  # ===========================================================================
+  # All Shopware-specific operations are centralized here for better visibility.
+  # Controlled by environment variables set in .env
+  hooks:
+    # Before any deployment tasks
+    pre: []
+    
+    # After all deployment tasks
+    post:
+      - 'bin/console assets:install'
+      - 'test "${COMPILE_THEME_ON_BOOT:-true}" = "true" && bin/console theme:compile --active-only || true'
+      - 'test "${DAL_REFRESH_ON_BOOT:-false}" = "true" && bin/console dal:refresh:index || true'
+      - 'test "${WARMUP_CACHE_ON_BOOT:-true}" = "true" && bin/console cache:warmup || true'
+    
+    # Before system:install (only on first installation)
+    pre-install: []
+    
+    # After system:install (only on first installation)
+    post-install:
+      - 'bin/console assets:install'
+      - 'bin/console es:create:alias || true'
+      - 'bin/console es:index || true'
+      - 'test "${COMPILE_THEME_ON_BOOT:-true}" = "true" && bin/console theme:compile --active-only || true'
+      - 'test "${WARMUP_CACHE_ON_BOOT:-true}" = "true" && bin/console cache:warmup || true'
+    
+    # Before system:update (only on updates)
+    pre-update:
+      - 'bin/console es:create:alias || true'
+      - 'bin/console es:index || true'
+    
+    # After system:update (only on updates)
+    post-update:
+      - 'bin/console assets:install'
+      - 'bin/console cache:clear'
+      - 'test "${COMPILE_THEME_ON_BOOT:-true}" = "true" && bin/console theme:compile --active-only || true'
+      - 'test "${DAL_REFRESH_ON_BOOT:-false}" = "true" && bin/console dal:refresh:index || true'
+      - 'test "${WARMUP_CACHE_ON_BOOT:-true}" = "true" && bin/console cache:warmup || true'
+  
+  # ===========================================================================
+  # Extension Management (Plugins & Apps)
+  # ===========================================================================
+  extension-management:
+    # COMPLETELY DISABLED - NO AUTO-UPDATES EVER
+    # Version is locked at build time in Dockerfile
+    # To update: Change SHOPWARE_VERSION in Dockerfile and rebuild image
+    enabled: false
+    
+    # Exclude ALL from auto-management
+    exclude: ['*']
+    
+    # NEVER force update anything
+    force-update: []
+    
+    # Override plugin states
+    overrides: {}
+      # Example:
+      # MyCustomPlugin:
+      #   state: inactive
+  
+  # ===========================================================================
+  # One-Time Tasks (run only once, tracked by ID)
+  # ===========================================================================
+  one-time-tasks: []
+    # Example:
+    # - id: 'initial-data-import-2024'
+    #   script: 'bin/console custom:import:initial-data'
+  
+  # ===========================================================================
+  # Shopware Store Configuration
+  # ===========================================================================
+  store:
+    # Your license domain (uses SHOPWARE_STORE_LICENSE_DOMAIN env var if set)
+    license-domain: ''
+
+# ==============================================================================
+# Production Example with Full Configuration
+# ==============================================================================
+# deployment:
+#   hooks:
+#     pre:
+#       - 'bin/console maintenance:enable'
+#     post:
+#       - 'bin/console theme:compile --active-only'
+#       - 'bin/console assets:install'
+#       - 'bin/console sitemap:generate'
+#       - 'bin/console dal:refresh:index'
+#       - 'bin/console cache:pool:clear cache.object'
+#       - 'bin/console maintenance:disable'
+#     pre-install:
+#       - 'echo "Installing Shopware for the first time..."'
+#     post-install:
+#       - 'bin/console sales-channel:create:storefront --name="Storefront" --url="${SALES_CHANNEL_URL}"'
+#       - 'bin/console theme:change Storefront --all'
+#     pre-update:
+#       - 'bin/console maintenance:enable'
+#       - 'bin/console plugin:update:all'
+#     post-update:
+#       - 'bin/console cache:clear'
+#       - 'bin/console maintenance:disable'
+#   
+#   extension-management:
+#     enabled: true
+#     exclude:
+#       - SwagPayPal  # Don't auto-update payment plugins
+#     force-update:
+#       - MyCustomTheme
+#   
+#   one-time-tasks:
+#     - id: 'migrate-legacy-data-2024-10'
+#       script: 'bin/console custom:migrate:legacy-orders'
+#     - id: 'setup-payment-methods'
+#       script: 'bin/console payment:method:create'
+#   
+#   store:
+#     license-domain: 'yourdomain.com'

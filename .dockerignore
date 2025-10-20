@@ -1,0 +1,99 @@
+# ==============================================================================
+# Docker Build Context Ignore File
+# ==============================================================================
+# Exclude unnecessary files from Docker build context for faster builds
+
+# Git
+.git
+.gitignore
+.gitattributes
+.github
+
+# Docker
+docker-compose*.yml
+Dockerfile*
+.dockerignore
+
+# IDE
+.idea
+.vscode
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Documentation
+README.md
+CHANGELOG.md
+LICENSE
+*.md
+docs/
+
+# CI/CD
+.gitlab-ci.yml
+.travis.yml
+.circleci
+.github/workflows
+
+# Shopware specific
+var/cache/*
+var/log/*
+public/media/*
+public/thumbnail/*
+public/sitemap/*
+files/*
+custom/plugins/*/var/
+custom/plugins/*/vendor/
+
+# Temporary and cache files
+*.log
+*.tmp
+*.temp
+*.cache
+
+# Dependencies (will be installed during build)
+vendor/
+node_modules/
+public/bundles/
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# Test files
+tests/
+phpunit.xml
+.phpunit.result.cache
+
+# Build artifacts
+*.tar
+*.tar.gz
+*.zip
+
+# Backup files
+*.bak
+*.backup
+*.sql
+*.sql.gz
+
+# OS files
+Thumbs.db
+.DS_Store
+
+# Composer
+composer.phar
+
+# NPM
+npm-debug.log
+yarn-debug.log
+yarn-error.log
+
+# Coverage reports
+coverage/
+.coverage
+*.coverage
+
+# Development
+.php_cs.cache
+.php-cs-fixer.cache

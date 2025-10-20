@@ -1,0 +1,98 @@
+# ==============================================================================
+# Docker Swarm Production Stack
+# ==============================================================================
+# Usage: docker stack deploy -c docker-compose.yml -c docker-compose.swarm.yml shopware
+#
+# Prerequisites:
+# 1. Configure S3 credentials in .env
+# 2. Deploy external services (MariaDB, Redis, RabbitMQ, OpenSearch)
+# 3. Create overlay network: docker network create -d overlay shopware_network
+# 4. Deploy stack: docker stack deploy -c docker-compose.yml -c docker-compose.swarm.yml shopware
+
+version: '3.8'
+
+services:
+  # ============================================================================
+  # Shopware Application - Swarm Mode (replicated)
+  # ============================================================================
+  shopware-dev:
+    image: ${DOCKER_REGISTRY:-localhost}/shopware:${SHOPWARE_VERSION:-v6.6.10.6}
+    deploy:
+      replicas: 3
+      update_config:
+        parallelism: 1
+        delay: 30s
+        order: start-first
+        failure_action: rollback
+      rollback_config:
+        parallelism: 1
+        delay: 10s
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 3
+        window: 120s
+      resources:
+        limits:
+          cpus: '2'
+          memory: 2G
+        reservations:
+          cpus: '1'
+          memory: 1G
+    volumes:
+      # Remove local media volumes - S3 handles storage
+      # Keep only JWT config for shared secrets
+      - shopware_jwt:/var/www/html/config/jwt
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost/api/_info/health-check"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+  # ============================================================================
+  # Shopware Worker - Message Queue Consumer (replicated)
+  # ============================================================================
+  shopware-worker-dev:
+    image: ${DOCKER_REGISTRY:-localhost}/shopware:${SHOPWARE_VERSION:-v6.6.10.6}
+    deploy:
+      replicas: 2
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 3
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+
+  # ============================================================================
+  # Shopware Tasker - Scheduled Task Runner (single instance)
+  # ============================================================================
+  shopware-tasker-dev:
+    image: ${DOCKER_REGISTRY:-localhost}/shopware:${SHOPWARE_VERSION:-v6.6.10.6}
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 3
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+
+volumes:
+  shopware_jwt:
+    driver: local
+
+networks:
+  shopware_network:
+    external: true
+    driver: overlay

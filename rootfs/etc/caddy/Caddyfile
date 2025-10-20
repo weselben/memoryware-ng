@@ -1,0 +1,141 @@
+# ==============================================================================
+# FrankenPHP Caddyfile for Shopware 6 - Worker Mode Configuration
+# ==============================================================================
+
+{
+    # Global options
+    {$CADDY_GLOBAL_OPTIONS}
+    
+    # Enable FrankenPHP worker mode for maximum performance
+    frankenphp {
+        worker {
+            file /var/www/html/public/index.php
+            num {$FRANKENPHP_NUM_WORKERS:2}
+            env APP_RUNTIME_MODE worker
+        }
+    }
+}
+
+# ==============================================================================
+# Main server block
+# ==============================================================================
+{$SERVER_NAME:localhost} {
+    # Set root directory
+    root * /var/www/html/public
+
+    # Enable compression
+    encode zstd gzip
+
+    # Logging
+    log {
+        output stdout
+        format json
+        level {$LOG_LEVEL:INFO}
+    }
+
+    # Security headers
+    header {
+        # Remove server identification
+        -Server
+        -X-Powered-By
+        
+        # Security headers
+        X-Frame-Options "SAMEORIGIN"
+        X-Content-Type-Options "nosniff"
+        X-XSS-Protection "1; mode=block"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        
+        # Cache control for static assets
+        Cache-Control "public, max-age=31536000, immutable" {
+            path *.css
+            path *.js
+            path *.woff
+            path *.woff2
+            path *.ttf
+            path *.eot
+            path *.svg
+            path *.jpg
+            path *.jpeg
+            path *.png
+            path *.gif
+            path *.webp
+            path *.ico
+        }
+        
+        # No cache for HTML and API
+        Cache-Control "no-cache, no-store, must-revalidate" {
+            path *.html
+            path /api/*
+            path /store-api/*
+        }
+    }
+
+    # Health check endpoint
+    handle /health {
+        respond "OK" 200
+    }
+
+    # Block access to sensitive files and directories
+    @blocked {
+        path /composer.json
+        path /composer.lock
+        path /package.json
+        path /package-lock.json
+        path /.env*
+        path /README.md
+        path /CHANGELOG.md
+        path /.git/*
+        path /.gitlab-ci.yml
+        path /.dockerignore
+        path /Dockerfile
+        path /docker-compose.yml
+    }
+    handle @blocked {
+        respond 403
+    }
+
+    # Serve static files directly
+    @static {
+        file
+        path *.css *.js *.jpg *.jpeg *.png *.gif *.svg *.ico *.woff *.woff2 *.ttf *.eot *.webp *.map *.json
+    }
+    handle @static {
+        file_server
+    }
+
+    # FrankenPHP PHP handler for all other requests
+    php_server {
+        # Resolve to index.php for Symfony/Shopware routing
+        resolve_root_symlink
+        
+        # Pass these environment variables to PHP
+        env APP_ENV {$APP_ENV:prod}
+        env APP_SECRET {$APP_SECRET}
+        env DATABASE_URL {$DATABASE_URL}
+        env REDIS_URL {$REDIS_URL}
+        env OPENSEARCH_URL {$OPENSEARCH_URL}
+        env MESSENGER_TRANSPORT_DSN {$MESSENGER_TRANSPORT_DSN}
+        
+        # PHP settings
+        env PHP_MEMORY_LIMIT {$PHP_MEMORY_LIMIT:512M}
+        env PHP_MAX_EXECUTION_TIME {$PHP_MAX_EXECUTION_TIME:300}
+    }
+
+    # Fallback for all other requests to index.php
+    @notStatic {
+        not path *.css *.js *.jpg *.jpeg *.png *.gif *.svg *.ico *.woff *.woff2 *.ttf *.eot *.webp
+        file {
+            try_files {path} /index.php?{query}
+        }
+    }
+}
+
+# ==============================================================================
+# HTTPS configuration (when certificates are available)
+# ==============================================================================
+# Uncomment and adjust for production with real certificates:
+#
+# https://{$SERVER_NAME} {
+#     tls /path/to/cert.pem /path/to/key.pem
+#     import main_config
+# }

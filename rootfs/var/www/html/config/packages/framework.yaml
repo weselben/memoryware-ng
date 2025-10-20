@@ -1,0 +1,20 @@
+framework:
+    session:
+        handler_id: '%env(string:REDIS_URL)%/1?timeout=3&read_timeout=3&retry_interval=3'
+        cookie_secure: auto
+        cookie_samesite: lax
+        cookie_lifetime: 3600
+        gc_maxlifetime: 3600
+    secrets:
+        enabled: false
+    mailer:
+        message_bus: messenger.default_bus
+    messenger:
+        transports:
+            async:
+                dsn: 'amqp://%env(string:RABBITMQ_DEFAULT_USER)%:%env(string:RABBITMQ_DEFAULT_PASS)%@%env(string:AMQP_HOST)%:%env(string:AMQP_PORT)%/%2f'
+                options:
+                    auto_setup: true
+                    read_timeout: 3
+                    heartbeat: 60
+# Production-optimized framework configuration with Redis sessions, AMQP messenger, and mailer integration
